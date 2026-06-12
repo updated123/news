@@ -1,15 +1,11 @@
-# FLIGHT_NEWS
+# news — Airline Impact API
 
-LangGraph agent that fetches aviation news from [aviationa2z.com](https://aviationa2z.com), analyzes price impact with Groq, and creates dummy flight bookings when relevant.
+Groq-powered API that scores **price & seat demand impact** for Indian airlines using:
 
-## Features
+1. **X posts** (via [nitter.net](https://nitter.net)) — latest 10 posts  
+2. **[aviationa2z.com](https://aviationa2z.com)** — recent news (last 2 days)
 
-- Fetch today's aviation news (IST timezone)
-- Process articles one-by-one with Groq `qwen/qwen3-32b`
-- Separate output files:
-  - `aviation_news_today.json` — raw fetched news
-  - `dummy_bookings_today.json` — dummy bookings only
-  - `analysis_summary_today.json` — post-analysis summary
+Supported airlines: **IndiGo**, **Air India**, **Akasa Air**
 
 ## Setup
 
@@ -18,113 +14,45 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# Add your GROQ_API_KEY to .env
+# Set GROQ_API_KEY in .env
 ```
 
-## Usage
-
-```bash
-# Test with 1 article (default)
-python agents/flight_booking_agent.py --today --limit 1
-
-# Process all today's news
-python agents/flight_booking_agent.py --today --limit 100
-
-# Custom output paths
-python agents/flight_booking_agent.py --today \
-  --news-output aviation_news_today.json \
-  --bookings-output dummy_bookings_today.json \
-  --summary-output analysis_summary_today.json
-```
-
-## API endpoint
-
-Start the server:
+## Run locally
 
 ```bash
 uvicorn api.main:app --reload --port 8000
 ```
 
-**POST** `/api/analyze-booking` — pass ticket details, get full analysis + final suggestion:
+## API
 
 ```bash
-curl -X POST http://localhost:8000/api/analyze-booking \
-  -H "Content-Type: application/json" \
-  -d '{
-    "airline": "Emirates",
-    "origin": "DXB",
-    "destination": "FRA",
-    "departure_date": "2026-07-20"
-  }'
+curl "http://localhost:8000/api/airline/impact?airline=indigo"
+curl "http://localhost:8000/api/airline/impact?airline=air-india"
+curl "http://localhost:8000/api/airline/impact?airline=akasa"
+curl http://localhost:8000/api/airlines
+curl http://localhost:8000/health
 ```
 
-Fetches **all** of today's news, processes in batches of 3, returns only **significant impacts** for your booking.
+### Response (summary)
 
-Example response:
-```json
-{
-  "final_suggestion": "Book DXB-FRA soon; reduced Emirates A380 capacity may push fares up.",
-  "Emirates Will No Longer Fly A380 to Germany": "Reduced capacity on Germany routes may increase Emirates fares on DXB-FRA."
-}
-```
-
-If no significant impact:
-```json
-{
-  "final_suggestion": "No significant price impact from today's news for this booking."
-}
-```
-
-## LangGraph CLI flow
-
-```
-START → fetch_news → process_article (loop) → save_results → END
-```
-
-## Environment
-
-| Variable | Description |
-|----------|-------------|
-| `GROQ_API_KEY` | Groq API key |
-| `GROQ_MODEL` | Default: `qwen/qwen3-32b` |
+- `overall_impact_score`: `+1` | `-1` | `0`
+- `overall_thinking`: reasoning
+- `key_impacted_routes`: e.g. `["DEL-*", "IXC-*"]`
+- `x_posts`: scored X posts
+- `aviation_a2z_articles`: scored A2Z articles
 
 ## Deploy on Render
 
-### 1. Push code to GitHub
-Repo: https://github.com/updated123/FLIGHT_NEWS
+1. Push this repo to GitHub  
+2. [Render Dashboard](https://dashboard.render.com) → **New +** → **Blueprint** (or Web Service)  
+3. Connect `https://github.com/updated123/news`  
+4. Set environment variable: **`GROQ_API_KEY`** (secret)  
+5. Deploy — `render.yaml` is included
 
-### 2. Create Render Web Service
-1. Go to [render.com](https://render.com) → **New** → **Web Service**
-2. Connect GitHub account → select **updated123/FLIGHT_NEWS**
-3. Render auto-detects `render.yaml` (or configure manually below)
+Live URL example:
 
-### 3. Manual settings (if not using Blueprint)
-| Setting | Value |
-|---------|-------|
-| **Runtime** | Python 3 |
-| **Build Command** | `pip install -r requirements.txt` |
-| **Start Command** | `uvicorn api.main:app --host 0.0.0.0 --port $PORT` |
-| **Health Check Path** | `/health` |
-
-### 4. Environment variables (Render Dashboard → Environment)
-| Key | Value |
-|-----|-------|
-| `GROQ_API_KEY` | your Groq API key |
-| `GROQ_MODEL` | `qwen/qwen3-32b` |
-
-### 5. Deploy
-Click **Create Web Service** → Render builds and deploys automatically.
-
-### 6. Test live API
 ```bash
-curl -X POST https://YOUR-APP.onrender.com/api/analyze-booking \
-  -H "Content-Type: application/json" \
-  -d '{
-    "airline": "Emirates",
-    "origin": "DXB",
-    "destination": "FRA",
-    "departure_date": "2026-07-20"
-  }'
+curl "https://YOUR-SERVICE.onrender.com/api/airline/impact?airline=indigo"
 ```
 
-Docs UI: `https://YOUR-APP.onrender.com/docs`
+**Note:** Each request takes ~3–4 minutes (20 Groq calls). Render free tier request timeout is 30s — use a paid plan or background job for production, or reduce `INDIGO_X_POST_LIMIT` and `A2Z_NEWS_LIMIT` in env.

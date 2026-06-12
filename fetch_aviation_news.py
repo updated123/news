@@ -202,6 +202,35 @@ def fetch_all_posts(
     return articles
 
 
+def fetch_recent_posts(
+    *,
+    days: int = 2,
+    category: str | None = None,
+    include_content: bool = False,
+    delay_seconds: float = 0.05,
+) -> list[dict[str, Any]]:
+    """Fetch articles from today and the previous (days-1) days, newest first."""
+    today = datetime.now(SITE_TZ).date()
+    seen_ids: set[int] = set()
+    articles: list[dict[str, Any]] = []
+
+    for offset in range(max(days, 1)):
+        on_date = today - timedelta(days=offset)
+        for post in fetch_all_posts(
+            category=category,
+            include_content=include_content,
+            delay_seconds=delay_seconds,
+            on_date=on_date,
+        ):
+            post_id = post.get("id")
+            if post_id in seen_ids:
+                continue
+            seen_ids.add(post_id)
+            articles.append(post)
+
+    return articles
+
+
 def fetch_categories() -> list[dict[str, Any]]:
     url = f"{BASE_URL}/wp-json/wp/v2/categories?per_page=100"
     payload, _ = http_get(url)

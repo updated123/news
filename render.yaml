@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: flight-news-api
+    name: news-api
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
@@ -15,3 +15,13 @@ services:
         value: qwen/qwen3-32b
       - key: NEWS_BATCH_SIZE
         value: "3"
+      - key: RECENT_NEWS_DAYS
+        value: "2"
+      - key: NITTER_BASE_URL
+        value: https://nitter.net
+      - key: INDIGO_X_POST_LIMIT
+        value: "5"
+      - key: INDIGO_X_BATCH_SIZE
+        value: "3"
+      - key: A2Z_NEWS_LIMIT
+        value: "5"
