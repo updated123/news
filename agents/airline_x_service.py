@@ -14,7 +14,8 @@ from agents.groq_utils import groq_chat_with_retry
 from agents.indigo_x_prompts import INDIGO_X_SYSTEM, build_batch_prompt, build_summary_prompt
 from fetch_indigo_x import fetch_via_nitter
 
-AIRLINE_X_POST_LIMIT = int(os.getenv("INDIGO_X_POST_LIMIT", os.getenv("AIRLINE_X_POST_LIMIT", "10")))
+AIRLINE_X_POST_LIMIT = int(os.getenv("INDIGO_X_POST_LIMIT", os.getenv("AIRLINE_X_POST_LIMIT", "5")))
+AIRLINE_X_BATCH_SIZE = int(os.getenv("INDIGO_X_BATCH_SIZE", "3"))
 
 
 def _clamp_score(value: Any) -> int:
@@ -107,30 +108,7 @@ def _fallback_summary(analyzed_posts: list[dict[str, Any]], airline_name: str) -
     }
 
 
-def _analyze_single_post(
-    client: Groq,
-    post: dict[str, Any],
-    profile: AirlineXProfile,
-) -> dict[str, Any]:
-    prompt = build_batch_prompt(
-        [post],
-        airline_name=profile.name,
-        screen_name=profile.screen_name,
-    )
-    try:
-        parsed = _groq_json_call(
-            client,
-            [
-                {"role": "system", "content": INDIGO_X_SYSTEM},
-                {"role": "user", "content": prompt},
-            ],
-            max_tokens=350,
-        )
-        raw_analyses = parsed.get("analyses") or []
-        match = raw_analyses[0] if raw_analyses else {}
-    except Exception:
-        match = {"impact_score": 0, "thinking": "Analysis unavailable.", "impacted_routes": []}
-
+def _post_from_analysis(post: dict[str, Any], match: dict[str, Any]) -> dict[str, Any]:
     score = _clamp_score(match.get("impact_score"))
     routes = [_normalize_route(route) for route in (match.get("impacted_routes") or [])]
     routes = [route for route in routes if route]
@@ -147,12 +125,52 @@ def _analyze_single_post(
     }
 
 
+def _analyze_posts_chunk(
+    client: Groq,
+    posts: list[dict[str, Any]],
+    profile: AirlineXProfile,
+) -> list[dict[str, Any]]:
+    if not posts:
+        return []
+
+    prompt = build_batch_prompt(
+        posts,
+        airline_name=profile.name,
+        screen_name=profile.screen_name,
+    )
+    try:
+        parsed = _groq_json_call(
+            client,
+            [
+                {"role": "system", "content": INDIGO_X_SYSTEM},
+                {"role": "user", "content": prompt},
+            ],
+            max_tokens=min(350 * len(posts), 1200),
+        )
+        raw_analyses = parsed.get("analyses") or []
+    except Exception:
+        raw_analyses = []
+
+    results: list[dict[str, Any]] = []
+    for index, post in enumerate(posts):
+        match = raw_analyses[index] if index < len(raw_analyses) else {}
+        if not match:
+            match = {"impact_score": 0, "thinking": "Analysis unavailable.", "impacted_routes": []}
+        results.append(_post_from_analysis(post, match))
+    return results
+
+
 def analyze_posts_batch(
     client: Groq,
     posts: list[dict[str, Any]],
     profile: AirlineXProfile,
 ) -> list[dict[str, Any]]:
-    return [_analyze_single_post(client, post, profile) for post in posts]
+    batch_size = max(1, AIRLINE_X_BATCH_SIZE)
+    analyzed: list[dict[str, Any]] = []
+    for start in range(0, len(posts), batch_size):
+        chunk = posts[start : start + batch_size]
+        analyzed.extend(_analyze_posts_chunk(client, chunk, profile))
+    return analyzed
 
 
 def build_overall_summary(

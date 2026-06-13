@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from agents.a2z_news_service import analyze_a2z_news_for_airline
@@ -42,8 +43,11 @@ def analyze_airline_impact(airline: str) -> dict[str, Any]:
     """
     profile = resolve_airline(airline)
 
-    x_data = analyze_airline_x_posts(airline)
-    a2z_data = analyze_a2z_news_for_airline(airline)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        x_future = executor.submit(analyze_airline_x_posts, airline)
+        a2z_future = executor.submit(analyze_a2z_news_for_airline, airline)
+        x_data = x_future.result()
+        a2z_data = a2z_future.result()
 
     combined_score = _merge_overall_score(
         [x_data.get("overall_impact_score", 0), a2z_data.get("overall_impact_score", 0)]
