@@ -36,12 +36,26 @@ Legacy alias (same response):
 curl "http://localhost:8000/api/airline/impact?airline=indigo"
 ```
 
-### Response (summary)
+### Response
 
-- `overall_impact_score`: `+1` | `-1` | `0`
-- `overall_thinking`: reasoning
-- `key_impacted_routes`: e.g. `["DEL-*", "IXC-*"]`
-- `posts`: up to 5 scored X posts
+Returns only scored posts:
+
+```json
+{
+  "posts": [
+    {
+      "id": "...",
+      "url": "...",
+      "posted_at": "...",
+      "text": "...",
+      "impact_score": -1,
+      "impact_label": "negative",
+      "thinking": "...",
+      "impacted_routes": [{"origin": "DEL", "destination": "*", "note": ""}]
+    }
+  ]
+}
+```
 
 ## Deploy on Render
 

@@ -209,24 +209,10 @@ def analyze_airline_x_posts(airline: str = "indigo", limit: int | None = None) -
     client = get_groq_client()
 
     fetched = fetch_via_nitter(post_limit, screen_name=profile.screen_name)
-    posts = fetched.get("posts") or []
+    posts = (fetched.get("posts") or [])[:post_limit]
     if not posts:
         raise RuntimeError(f"No {profile.name} posts fetched from Nitter")
 
     analyzed = analyze_posts_batch(client, posts, profile)
-    summary = build_overall_summary(client, analyzed, profile)
 
-    return {
-        "airline": profile.name,
-        "airline_key": profile.key,
-        "iata": profile.iata,
-        "screen_name": profile.screen_name,
-        "source": fetched.get("source"),
-        "x_profile": f"https://x.com/{profile.screen_name}",
-        "fetch_method": fetched.get("fetch_method", "nitter_rss"),
-        "fetched_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "model": DEFAULT_MODEL,
-        "post_count": len(analyzed),
-        **summary,
-        "posts": analyzed,
-    }
+    return {"posts": analyzed}
